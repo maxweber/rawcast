@@ -118,7 +118,8 @@
   (let [sizes (camera-mjpeg-sizes)
         problem (cond
                   (empty? sizes)
-                  (str "camera " camera " not found")
+                  (str "camera " camera " not found, is it plugged in? A"
+                       " camera that was just plugged in needs a few seconds")
                   (not (sizes camera-size))
                   (str "camera " camera " offers MJPEG only in "
                        (str/join " " (sort sizes)) ", not " camera-size
