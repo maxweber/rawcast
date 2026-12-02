@@ -10,11 +10,12 @@
 ;; Usage: record [--mute] [name]
 ;;   record sample   -> ~/Videos/Recordings/2026-10-21T11:56-sample/
 ;;   record          -> ~/Videos/Recordings/2026-10-21T11:56/
-;;   --mute          silences the speakers while recording, so that the
-;;                   microphone does not hear the desktop audio again; the
-;;                   desktop audio track is recorded all the same (PipeWire
-;;                   takes the monitor before the mute). The speakers come
-;;                   back when the recording stops.
+;;   --mute          silences the speakers from the ready sound on, so that
+;;                   the microphone does not hear the desktop audio again;
+;;                   the desktop audio track is recorded all the same
+;;                   (PipeWire takes the monitor before the mute). The
+;;                   speakers come back when the recording stops.
+;; Start talking at the sound (RAWCAST_READY_SOUND): both recorders write then.
 ;; Stop: press Enter (or Ctrl-C). Both files are finalized before the script exits.
 
 (require '[babashka.classpath :as cp]
@@ -64,6 +65,35 @@
     (.addShutdownHook (Runtime/getRuntime) (Thread. ^Runnable restore!))
     restore!))
 
+(defn file-size [file]
+  (if (fs/exists? file) (fs/size file) 0))
+
+(defn all-growing?
+  "True when every file grew since the sizes before. A recorder writes the mkv
+  header before the first frames, a growing file holds frames."
+  [sizes-before sizes]
+  (every? true? (map < sizes-before sizes)))
+
+(defn wait-until-writing!
+  "Blocks until every output file grows from one look to the next (250 ms
+  apart). Returns true then, false after the timeout or when stopping."
+  [outputs stopping timeout-ms]
+  (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
+    (loop [sizes (mapv file-size outputs)]
+      (Thread/sleep 250)
+      (let [sizes' (mapv file-size outputs)]
+        (cond
+          @stopping false
+          (> (System/currentTimeMillis) deadline) false
+          (and (every? pos? sizes) (all-growing? sizes sizes')) true
+          :else (recur sizes'))))))
+
+(defn play-ready-sound!
+  "A plain process, waited for: p/shell would register a shutdown hook."
+  []
+  (when-not (str/blank? rc/ready-sound)
+    @(p/process ["paplay" rc/ready-sound])))
+
 (defn stop!
   "Closing the child's stdin is its Enter key, then wait for it to finalize."
   [proc]
@@ -76,21 +106,43 @@
 
 (rc/require-camera! "record")
 
+(defn announce-ready!
+  "Waits until both recorders write, then plays the ready sound and says so.
+  --mute mutes the speakers only after the sound, so that it is heard. The
+  microphone hears the sound too: a mark at the start of both recordings.
+  Returns the function that restores the speakers."
+  [outputs mute? stopping]
+  (if (wait-until-writing! outputs stopping 60000)
+    (do (println "Both recorders are running, go.")
+        (play-ready-sound!)
+        (if (and mute? (not @stopping))
+          (let [restore! (mute-while-recording!)]
+            (println "Speakers muted until the recording stops.")
+            restore!)
+          (fn [])))
+    (do (when-not @stopping
+          (binding [*out* *err*]
+            (println "record: the recordings did not start growing within 60 s,"
+                     "check the messages above")))
+        (fn []))))
+
 (let [mute? (boolean (some #{"--mute"} *command-line-args*))
       dir (recording-dir (first (remove #{"--mute"} *command-line-args*)))
-      restore-output! (if mute? (mute-while-recording!) (fn []))
       outputs {"record-screen" (str dir "/screen.mkv")
                "record-webcam" (str dir "/webcam.mkv")}
       procs (into {} (map (fn [[script output]] [script (start! script output)]))
-                  outputs)]
+                  outputs)
+      stopping (atom false)
+      _ (.addShutdownHook (Runtime/getRuntime)
+                          (Thread. ^Runnable #(reset! stopping true)))
+      ready (future (announce-ready! (vals outputs) mute? stopping))]
   (println "Recording into" dir)
-  (when mute?
-    (println "Speakers muted until the recording stops."))
-  (println "Press Enter to stop both recordings.")
+  (println "Wait for the sound, then start. Press Enter to stop both recordings.")
   (read-line)
+  (reset! stopping true)
   (doseq [[script proc] procs]
     (let [{:keys [exit]} (stop! proc)]
       (when-not (zero? exit)
         (binding [*out* *err*]
           (println script "exited with" exit)))))
-  (restore-output!))
+  ((deref ready)))

@@ -81,6 +81,11 @@
 (def screen-fps
   (setting "RAWCAST_SCREEN_FPS" "60"))
 
+(def ready-sound
+  "Played once both recorders are writing, the cue to start talking. A file
+  paplay plays; empty: no sound."
+  (setting "RAWCAST_READY_SOUND" "/usr/share/sounds/freedesktop/stereo/complete.oga"))
+
 (def recordings-dir
   (setting "RAWCAST_RECORDINGS" (str (fs/home) "/Videos/Recordings")))
 

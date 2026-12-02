@@ -9,8 +9,13 @@ auto-align by waveform.
 ```
 record sample
 Recording into /home/max/Videos/Recordings/2026-10-21T11:56-sample
-Press Enter to stop both recordings.
+Wait for the sound, then start. Press Enter to stop both recordings.
+Both recorders are running, go.
 ```
+
+The sound (`RAWCAST_READY_SOUND`) plays once both files grow, a few seconds
+after the start: the cue to start talking. The microphone hears it too, a
+mark at the start of both recordings.
 
 ```
 ~/Videos/Recordings/2026-10-21T11:56-sample/
@@ -96,6 +101,7 @@ Environment variables, defaults in `lib/rawcast.clj`:
 | `RAWCAST_CAMERA_ENCODER` | `copy` | the camera's MJPEG as it comes; `h264_nvenc` or `libx264` re-encode to H.264. Decoding 4K MJPEG manages only ~23 fps on an i7-13700H, so 4K needs `copy`; at the same ~50 Mbit/s it costs no CPU and no quality |
 | `RAWCAST_FFMPEG` | `/usr/bin/ffmpeg` | |
 | `RAWCAST_SCREEN_FPS` | `60` | |
+| `RAWCAST_READY_SOUND` | `/usr/share/sounds/freedesktop/stereo/complete.oga` | `record` plays it once both recorders write: start talking. Empty for no sound |
 | `RAWCAST_RECORDINGS` | `~/Videos/Recordings` | somewhere in your home: the Flatpak has its own `/tmp` |
 
 Both scripts refuse to start when the microphone is not connected, rather
