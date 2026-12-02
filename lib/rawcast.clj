@@ -22,29 +22,50 @@
   second track."
   (setting "RAWCAST_DESKTOP_AUDIO" "default_output"))
 
-(def desktop-gain
-  "Volume of the desktop audio in the composed video, as the ffmpeg volume
-  filter takes it: 0.5, -6dB, 1 for unchanged."
-  (setting "RAWCAST_DESKTOP_GAIN" "0.5"))
+(defn first-match
+  "The first path that matches a glob such as /dev/v4l/by-id/usb-*-index0, or
+  the pattern itself when nothing matches (a plain path, or a camera that is
+  not plugged in)."
+  [pattern]
+  (if (str/includes? pattern "*")
+    (let [dir (fs/parent pattern)]
+      (or (when (fs/directory? dir)
+            (first (sort (map str (fs/glob dir (str (fs/file-name pattern)))))))
+          pattern))
+    pattern))
 
 (def camera
-  (setting "RAWCAST_CAMERA" "/dev/video0"))
+  "The camera's video device. A glob picks the first match: the
+  /dev/v4l/by-id/ names stay the same across replugging, /dev/videoN do not."
+  (first-match
+   (setting "RAWCAST_CAMERA" "/dev/v4l/by-id/usb-Elgato_Elgato_Facecam_4K_*-video-index0")))
 
 (def camera-size
-  (setting "RAWCAST_CAMERA_SIZE" "1920x1080"))
+  (setting "RAWCAST_CAMERA_SIZE" "3840x2160"))
 
 (def camera-fps
   (setting "RAWCAST_CAMERA_FPS" "30"))
 
 (def camera-encoder
-  "h264_nvenc (NVIDIA) or libx264 (CPU)."
-  (setting "RAWCAST_CAMERA_ENCODER" "h264_nvenc"))
+  "copy (the camera's MJPEG as it is), h264_nvenc (NVIDIA) or libx264 (CPU).
+  copy is the default: decoding 4K MJPEG manages only ~23 fps on an i7-13700H,
+  the backlog is lost at the stop. The camera's MJPEG has about the bitrate
+  of the H.264 re-encode (~50 Mbit/s at 4K30), costs no CPU and loses no
+  quality."
+  (setting "RAWCAST_CAMERA_ENCODER" "copy"))
+
+(defn h264-args
+  "H.264 needs 4:2:0 for most players and a keyframe every two seconds."
+  [codec-args]
+  (concat codec-args
+          ["-pix_fmt" "yuv420p" "-g" (str (* 2 (parse-long camera-fps)))]))
 
 (def encoder-args
   "ffmpeg arguments per camera encoder, constant quality."
-  {"h264_nvenc" ["-c:v" "h264_nvenc" "-preset" "p5" "-tune" "hq"
-                 "-rc" "vbr" "-cq" "20" "-b:v" "0"]
-   "libx264" ["-c:v" "libx264" "-preset" "veryfast" "-crf" "20"]})
+  {"copy" ["-c:v" "copy"]
+   "h264_nvenc" (h264-args ["-c:v" "h264_nvenc" "-preset" "p5" "-tune" "hq"
+                            "-rc" "vbr" "-cq" "20" "-b:v" "0"])
+   "libx264" (h264-args ["-c:v" "libx264" "-preset" "veryfast" "-crf" "20"])})
 
 (defn encoder
   "The ffmpeg arguments of RAWCAST_CAMERA_ENCODER."
@@ -56,27 +77,6 @@
 (def ffmpeg
   "Needs the pulse input device and the camera encoder compiled in."
   (setting "RAWCAST_FFMPEG" "/usr/bin/ffmpeg"))
-
-(def ffprobe
-  "Used by compose to count the audio tracks of the screen recording."
-  (setting "RAWCAST_FFPROBE" "/usr/bin/ffprobe"))
-
-(def python
-  "A python3 with numpy, used by compose to measure the lag between the two
-  recordings."
-  (setting "RAWCAST_PYTHON" "/usr/bin/python3"))
-
-(def pip-width
-  "Width of the webcam picture in the composed video, in pixels."
-  (setting "RAWCAST_PIP_WIDTH" "640"))
-
-(def pip-margin
-  "Distance of the webcam picture from the edges, in pixels."
-  (setting "RAWCAST_PIP_MARGIN" "32"))
-
-(def pip-corner
-  "bottom-right, bottom-left, top-right or top-left."
-  (setting "RAWCAST_PIP_CORNER" "bottom-right"))
 
 (def screen-fps
   (setting "RAWCAST_SCREEN_FPS" "60"))
@@ -95,6 +95,40 @@
     (binding [*out* *err*]
       (println (str script ": microphone " mic " not found, refusing to record.")))
     (System/exit 1)))
+
+(defn camera-mjpeg-sizes
+  "The MJPEG frame sizes the camera offers right now, empty when it is
+  missing."
+  []
+  (let [{:keys [err]} (p/shell {:out :string :err :string :continue true}
+                               ffmpeg "-hide_banner" "-f" "v4l2"
+                               "-list_formats" "compressed" "-i" camera)]
+    (some->> (str/split-lines err)
+             (keep #(second (str/split % #"Motion-JPEG\s*:")))
+             (first)
+             (re-seq #"\d+x\d+")
+             (set))))
+
+(defn require-camera!
+  "Refuses to record without the camera or without RAWCAST_CAMERA_SIZE. A USB
+  3 camera that ends up on a USB 2 link (a plug that did not seat, a USB 2
+  cable or port) works, but without its 4K modes: the recording would be in
+  a lower resolution than expected."
+  [script]
+  (let [sizes (camera-mjpeg-sizes)
+        problem (cond
+                  (empty? sizes)
+                  (str "camera " camera " not found")
+                  (not (sizes camera-size))
+                  (str "camera " camera " offers MJPEG only in "
+                       (str/join " " (sort sizes)) ", not " camera-size
+                       ". On a USB 2 link a 4K camera loses its 4K modes:"
+                       " unplug it and plug it in again (flip the plug), see"
+                       " `lsusb -t`"))]
+    (when problem
+      (binding [*out* *err*]
+        (println (str script ": " problem ", refusing to record.")))
+      (System/exit 1))))
 
 (defn timestamp []
   (.format (java.time.LocalDateTime/now)

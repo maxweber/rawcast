@@ -15,17 +15,16 @@ Press Enter to stop both recordings.
 ```
 ~/Videos/Recordings/2026-10-21T11:56-sample/
 ├── screen.mkv   full resolution, 60 fps, H.264, two opus tracks: microphone, desktop audio
-└── webcam.mkv   1920x1080, 30 fps, H.264, microphone as FLAC track
+└── webcam.mkv   3840x2160, 30 fps, the camera's MJPEG (~390 MB/min), microphone as FLAC track
 ```
 
-Four babashka scripts:
+Three babashka scripts:
 
 | script | does |
 |---|---|
 | `record [--mute] [name]` | records both, into one dated folder; `--mute` silences the speakers meanwhile |
 | `record-screen [out.mkv]` | records the screen |
 | `record-webcam [out.mkv]` | records the webcam |
-| `compose <folder> [out.mkv]` | screen with the webcam in a corner, in sync, as one mkv |
 
 Enter or Ctrl-C stops a recording. The files are finalized before the script
 exits. A recorder that stops on its own is reported at once, see
@@ -43,7 +42,7 @@ The desktop audio (what the speakers play: a video in the browser, a
 notification) is a second track of `screen.mkv`, not mixed into the
 microphone. A mix cannot be undone; separate tracks can be balanced, ducked or
 muted in the edit, a video that was too loud or a notification that went off
-is one fader away, and `compose` keeps aligning the webcam by the clean
+is one fader away, and the editor keeps aligning the webcam by the clean
 microphone track. A second track in the same file shares the clock with the
 first; a separate file would need its own alignment.
 
@@ -62,10 +61,9 @@ is recorded all the same; you just do not hear it.
   (`h264_nvenc` or `libx264`). The Ubuntu package `ffmpeg` has both; the
   Homebrew build has neither, hence the default `/usr/bin/ffmpeg`.
 - `pactl` (pulseaudio-utils) and `setsid` (util-linux)
-- for `compose`: a python3 with numpy (Ubuntu: `apt install python3-numpy`)
 
 Written for a laptop with KDE Plasma 6.4 on Wayland, PipeWire, an Intel +
-NVIDIA GPU, a 1080p MJPEG webcam and a Shure MV7 USB microphone. Other setups
+NVIDIA GPU, a 4K monitor, an Elgato Facecam 4K (MJPEG) and a Shure MV7 USB microphone. Other setups
 need the settings below.
 
 ## Install
@@ -92,22 +90,21 @@ Environment variables, defaults in `lib/rawcast.clj`:
 |---|---|---|
 | `RAWCAST_MIC` | `alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback` | source name from `pactl list short sources` |
 | `RAWCAST_DESKTOP_AUDIO` | `default_output` | second audio track of the screen: `default_output`, `app:chrome`, `app-inverse:slack` or `device:<name>` from `gpu-screen-recorder --list-audio-devices`; empty for no second track |
-| `RAWCAST_DESKTOP_GAIN` | `0.5` | volume of the desktop audio in the composed video, as the ffmpeg `volume` filter takes it (`0.5`, `-6dB`, `1`) |
-| `RAWCAST_CAMERA` | `/dev/video0` | |
-| `RAWCAST_CAMERA_SIZE` | `1920x1080` | an MJPEG mode of the camera, see `ffmpeg -f v4l2 -list_formats all -i /dev/video0` |
+| `RAWCAST_CAMERA` | `/dev/v4l/by-id/usb-Elgato_Elgato_Facecam_4K_*-video-index0` | a video device; a glob picks the first match. The by-id names survive replugging, `/dev/videoN` do not |
+| `RAWCAST_CAMERA_SIZE` | `3840x2160` | an MJPEG mode of the camera, see `ffmpeg -f v4l2 -list_formats all -i /dev/video0` |
 | `RAWCAST_CAMERA_FPS` | `30` | |
-| `RAWCAST_CAMERA_ENCODER` | `h264_nvenc` | or `libx264`, the CPU fallback when CUDA fails |
+| `RAWCAST_CAMERA_ENCODER` | `copy` | the camera's MJPEG as it comes; `h264_nvenc` or `libx264` re-encode to H.264. Decoding 4K MJPEG manages only ~23 fps on an i7-13700H, so 4K needs `copy`; at the same ~50 Mbit/s it costs no CPU and no quality |
 | `RAWCAST_FFMPEG` | `/usr/bin/ffmpeg` | |
-| `RAWCAST_FFPROBE` | `/usr/bin/ffprobe` | for `compose` |
 | `RAWCAST_SCREEN_FPS` | `60` | |
 | `RAWCAST_RECORDINGS` | `~/Videos/Recordings` | somewhere in your home: the Flatpak has its own `/tmp` |
-| `RAWCAST_PYTHON` | `/usr/bin/python3` | needs numpy, for `compose` |
-| `RAWCAST_PIP_WIDTH` | `640` | webcam width in the composed video |
-| `RAWCAST_PIP_MARGIN` | `32` | distance from the edges |
-| `RAWCAST_PIP_CORNER` | `bottom-right` | or `bottom-left`, `top-right`, `top-left` |
 
 Both scripts refuse to start when the microphone is not connected, rather
-than recording with whatever input is the default.
+than recording with whatever input is the default. `record` and
+`record-webcam` also refuse when the camera is missing or does not offer
+`RAWCAST_CAMERA_SIZE`. That catches a USB 3 camera on a USB 2 link: a plug
+that did not seat right, a USB 2 cable or port. It still works there, but
+without its 4K modes. Unplug it, plug it in again, check `lsusb -t` for
+5000M.
 
 Quality and codec of the screen are the `command` fn in `record-screen`
 (`-k h264 -q very_high`, see `gpu-screen-recorder --help`), those of the
@@ -148,35 +145,13 @@ because ffmpeg exits with 255 after the SIGINT that stops it.
 update until the next reboot (`nvidia-smi` says "Driver/library version
 mismatch"). Record with `RAWCAST_CAMERA_ENCODER=libx264` until then.
 
-## Compose
-
-```
-compose ~/Videos/Recordings/2026-10-21T11:56-sample
-Webcam started 0.121 s before the screen (confidence 2.8)
-Saved /home/max/Videos/Recordings/2026-10-21T11:56-sample/composite.mkv
-```
-
-The two recordings start a few hundred milliseconds apart and the offset
-differs per run. Both files carry the microphone, so `compose` measures it:
-the two audio tracks are cross-correlated (`lib/lag.py`, FFT at 8 kHz) and
-the webcam is shifted by the lag, which puts lips and voice in sync to the
-audio sample. The webcam is scaled to `RAWCAST_PIP_WIDTH` and placed in
-`RAWCAST_PIP_CORNER`. The confidence is the ratio of the correlation peak to
-the runner-up; below 1.5 the two tracks had too little sound in common and the
-sync deserves a look.
-
-The audio of the result is one stereo track: the microphone plus the desktop
-audio at `RAWCAST_DESKTOP_GAIN` (0.5, that is -6 dB), so a video played during
-the recording is heard under the voice. A screencast without a desktop track
-(`RAWCAST_DESKTOP_AUDIO=`) keeps its microphone track as it is.
-
 ## In the editor
 
-For anything beyond the picture-in-picture, import both files, align by
-waveform (Kdenlive, DaVinci Resolve, Premiere all have it), mute the webcam
-track. The screencast's first audio track is the voice, its second the desktop
-audio; all three editors can put each track of a clip on its own timeline
-track, where the desktop audio gets its own level or a cut.
+Import both files, align by waveform (Kdenlive, DaVinci Resolve, Premiere
+all have it), mute the webcam track. The screencast's first audio track is
+the voice, its second the desktop audio; all three editors can put each track
+of a clip on its own timeline track, where the desktop audio gets its own
+level or a cut.
 
 DaVinci Resolve does not import mkv; remux without re-encoding first:
 

@@ -74,6 +74,8 @@
   (p/process [(str rawcast-dir "/" script) output]
              {:out :inherit :err :inherit :shutdown stop!}))
 
+(rc/require-camera! "record")
+
 (let [mute? (boolean (some #{"--mute"} *command-line-args*))
       dir (recording-dir (first (remove #{"--mute"} *command-line-args*)))
       restore-output! (if mute? (mute-while-recording!) (fn []))

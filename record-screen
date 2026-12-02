@@ -23,8 +23,8 @@
          '[rawcast :as rc])
 
 (defn audio-tracks
-  "One -a per track: the microphone first (compose aligns the webcam by it),
-  the desktop audio second. A | inside one -a would mix the sources instead."
+  "One -a per track: the microphone first (the editor aligns the webcam by
+  it), the desktop audio second. A | inside one -a would mix the sources instead."
   []
   (concat ["-a" (str "device:" rc/mic)]
           (when-not (str/blank? rc/desktop-audio)
