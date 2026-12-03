@@ -47,15 +47,15 @@
   (setting "RAWCAST_CAMERA_FPS" "30"))
 
 (def camera-encoder
-  "copy (the camera's MJPEG as it is), h264_nvenc (NVIDIA) or libx264 (CPU).
-  copy is the default: decoding 4K MJPEG manages only ~23 fps on an i7-13700H,
-  the backlog is lost at the stop. The camera's MJPEG has about the bitrate
-  of the H.264 re-encode (~50 Mbit/s at 4K30), costs no CPU and loses no
-  quality."
-  (setting "RAWCAST_CAMERA_ENCODER" "copy"))
+  "hevc_nvenc (NVIDIA, the default), h264_nvenc, libx264 (CPU) or copy (the
+  camera's MJPEG as it is). hevc_nvenc at preset p1 encodes 4K30 at ~1.6x
+  realtime with ~19 Mbit/s; the MJPEG is ~68 Mbit/s. h264_nvenc at its
+  slower presets manages only ~0.8x realtime at 4K, frames get lost."
+  (setting "RAWCAST_CAMERA_ENCODER" "hevc_nvenc"))
 
 (defn h264-args
-  "H.264 needs 4:2:0 for most players and a keyframe every two seconds."
+  "H.264 and HEVC need 4:2:0 for most players and a keyframe every two
+  seconds."
   [codec-args]
   (concat codec-args
           ["-pix_fmt" "yuv420p" "-g" (str (* 2 (parse-long camera-fps)))]))
@@ -63,6 +63,8 @@
 (def encoder-args
   "ffmpeg arguments per camera encoder, constant quality."
   {"copy" ["-c:v" "copy"]
+   "hevc_nvenc" (h264-args ["-c:v" "hevc_nvenc" "-preset" "p1"
+                            "-rc" "vbr" "-cq" "26" "-b:v" "0" "-tag:v" "hvc1"])
    "h264_nvenc" (h264-args ["-c:v" "h264_nvenc" "-preset" "p5" "-tune" "hq"
                             "-rc" "vbr" "-cq" "20" "-b:v" "0"])
    "libx264" (h264-args ["-c:v" "libx264" "-preset" "veryfast" "-crf" "20"])})

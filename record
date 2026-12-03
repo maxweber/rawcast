@@ -68,25 +68,22 @@
 (defn file-size [file]
   (if (fs/exists? file) (fs/size file) 0))
 
-(defn all-growing?
-  "True when every file grew since the sizes before. A recorder writes the mkv
-  header before the first frames, a growing file holds frames."
-  [sizes-before sizes]
-  (every? true? (map < sizes-before sizes)))
-
 (defn wait-until-writing!
-  "Blocks until every output file grows from one look to the next (250 ms
-  apart). Returns true then, false after the timeout or when stopping."
+  "Blocks until every output file has grown past the first size seen for it,
+  looking every 250 ms. A recorder writes the mkv header before the first
+  frames and then writes in bursts, so each file is checked on its own.
+  Returns true then, false after the timeout or when stopping."
   [outputs stopping timeout-ms]
   (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
-    (loop [sizes (mapv file-size outputs)]
+    (loop [first-sizes (vec (repeat (count outputs) 0))]
       (Thread/sleep 250)
-      (let [sizes' (mapv file-size outputs)]
+      (let [sizes (mapv file-size outputs)
+            first-sizes (mapv #(if (pos? %1) %1 %2) first-sizes sizes)]
         (cond
           @stopping false
+          (every? true? (map #(and (pos? %1) (> %2 %1)) first-sizes sizes)) true
           (> (System/currentTimeMillis) deadline) false
-          (and (every? pos? sizes) (all-growing? sizes sizes')) true
-          :else (recur sizes'))))))
+          :else (recur first-sizes))))))
 
 (defn play-ready-sound!
   "A plain process, waited for: p/shell would register a shutdown hook."

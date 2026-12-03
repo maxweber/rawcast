@@ -1,7 +1,7 @@
 #!/usr/bin/env bb
 
-;; Records the webcam into an mkv: the camera's MJPEG as it comes (or H.264,
-;; RAWCAST_CAMERA_ENCODER), picture only. The screencast carries the voice; a
+;; Records the webcam into an mkv: HEVC encoded live on the NVIDIA GPU
+;; (RAWCAST_CAMERA_ENCODER), picture only. The screencast carries the voice; a
 ;; clap at the start, seen here and heard there, aligns the two. Refuses to
 ;; start without the camera or when it does not offer RAWCAST_CAMERA_SIZE.
 ;;
@@ -15,6 +15,7 @@
 (cp/add-classpath (str (fs/parent (fs/real-path *file*)) "/lib"))
 
 (require '[babashka.process :as p]
+         '[clojure.string :as str]
          '[rawcast :as rc])
 
 (defn command
@@ -33,16 +34,16 @@
    [output]))
 
 (def recorder
-  "Names for the messages of rc/watch! and rc/finish!. h264_nvenc fails at
-  startup whenever CUDA does, for example after a driver update until the
-  next reboot (nvidia-smi: Driver/library version mismatch); libx264 needs no
-  GPU."
+  "Names for the messages of rc/watch! and rc/finish!. The NVENC encoders fail
+  at startup whenever CUDA does, for example after a driver update until the
+  next reboot (nvidia-smi: Driver/library version mismatch); copy needs no
+  GPU (libx264 is too slow for 4K)."
   {:script "record-webcam"
    :program "ffmpeg"
    :source "webcam"
-   :hint (when (= "h264_nvenc" rc/camera-encoder)
-           (str "if the error above is about h264_nvenc or CUDA, record with"
-                " RAWCAST_CAMERA_ENCODER=libx264"))})
+   :hint (when (str/ends-with? rc/camera-encoder "_nvenc")
+           (str "if the error above is about " rc/camera-encoder " or CUDA,"
+                " record with RAWCAST_CAMERA_ENCODER=copy"))})
 
 (def stopping (atom false))
 

@@ -20,7 +20,7 @@ talking.
 ```
 ~/Videos/Recordings/2026-10-21T11:56-sample/
 ├── screen.mkv   full resolution, 60 fps, H.264, two opus tracks: microphone, desktop audio
-└── webcam.mkv   3840x2160, 30 fps, the camera's MJPEG (~390 MB/min), no audio
+└── webcam.mkv   3840x2160, 30 fps, HEVC (~140 MB/min), no audio
 ```
 
 Three babashka scripts:
@@ -63,7 +63,7 @@ is recorded all the same; you just do not hear it.
 - gpu-screen-recorder as Flatpak:
   `flatpak install flathub com.dec05eba.gpu_screen_recorder`
 - an ffmpeg with the `pulse` input device and your camera encoder
-  (`h264_nvenc` or `libx264`). The Ubuntu package `ffmpeg` has both; the
+  (`hevc_nvenc`). The Ubuntu package `ffmpeg` has both; the
   Homebrew build has neither, hence the default `/usr/bin/ffmpeg`.
 - `pactl` (pulseaudio-utils) and `setsid` (util-linux)
 
@@ -98,7 +98,7 @@ Environment variables, defaults in `lib/rawcast.clj`:
 | `RAWCAST_CAMERA` | `/dev/v4l/by-id/usb-Elgato_Elgato_Facecam_4K_*-video-index0` | a video device; a glob picks the first match. The by-id names survive replugging, `/dev/videoN` do not |
 | `RAWCAST_CAMERA_SIZE` | `3840x2160` | an MJPEG mode of the camera, see `ffmpeg -f v4l2 -list_formats all -i /dev/video0` |
 | `RAWCAST_CAMERA_FPS` | `30` | |
-| `RAWCAST_CAMERA_ENCODER` | `copy` | the camera's MJPEG as it comes; `h264_nvenc` or `libx264` re-encode to H.264. Decoding 4K MJPEG manages only ~23 fps on an i7-13700H, so 4K needs `copy`; at the same ~50 Mbit/s it costs no CPU and no quality |
+| `RAWCAST_CAMERA_ENCODER` | `hevc_nvenc` | HEVC on the NVIDIA GPU, preset p1: 4K30 at ~1.6x realtime, ~19 Mbit/s. `copy` keeps the camera's MJPEG (~68 Mbit/s, no GPU needed); `h264_nvenc` (~0.8x realtime at 4K, too slow) or `libx264` (CPU, ~0.5x) |
 | `RAWCAST_FFMPEG` | `/usr/bin/ffmpeg` | |
 | `RAWCAST_SCREEN_FPS` | `60` | |
 | `RAWCAST_READY_SOUND` | `/usr/share/sounds/freedesktop/stereo/complete.oga` | `record` plays it once both recorders write: start talking. Empty for no sound |
@@ -139,7 +139,7 @@ recording and not after it:
 
 ```
 record-webcam: ffmpeg stopped (exit 171), the webcam is NOT being recorded
-record-webcam: if the error above is about h264_nvenc or CUDA, record with RAWCAST_CAMERA_ENCODER=libx264
+record-webcam: if the error above is about hevc_nvenc or CUDA, record with RAWCAST_CAMERA_ENCODER=copy
 ```
 
 At the stop such a script prints no `Saved` and exits with 1. The same
@@ -147,9 +147,9 @@ happens when the file is missing or empty. `record` then prints
 `record-webcam exited with 1`. The recorder's exit code alone cannot tell,
 because ffmpeg exits with 255 after the SIGINT that stops it.
 
-`h264_nvenc` fails whenever CUDA does, for example after an NVIDIA driver
+`hevc_nvenc` fails whenever CUDA does, for example after an NVIDIA driver
 update until the next reboot (`nvidia-smi` says "Driver/library version
-mismatch"). Record with `RAWCAST_CAMERA_ENCODER=libx264` until then.
+mismatch"). Record with `RAWCAST_CAMERA_ENCODER=copy` until then.
 
 ## In the editor
 
