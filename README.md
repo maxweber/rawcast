@@ -68,8 +68,11 @@ is recorded all the same; you just do not hear it.
 - `pactl` (pulseaudio-utils) and `setsid` (util-linux)
 
 Written for a laptop with KDE Plasma 6.4 on Wayland, PipeWire, an Intel +
-NVIDIA GPU, a 4K monitor, an Elgato Facecam 4K (MJPEG) and a Shure MV7 USB microphone. Other setups
-need the settings below.
+NVIDIA GPU, a 4K monitor, an Elgato Facecam 4K (MJPEG) and a Shure MV7 USB
+microphone. Other setups need the settings below. For a 4K monitor and a 4K
+webcam on a hybrid-GPU laptop, read [docs/hardware.md](docs/hardware.md)
+first: which port the monitor uses decides whether the screencast loses
+frames.
 
 ## Install
 
