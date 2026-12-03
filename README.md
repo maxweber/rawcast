@@ -1,26 +1,26 @@
 # rawcast
 
 Record a screencast as two raw files: the screen with your microphone and
-the desktop audio as two separate tracks, and the webcam with the same
-microphone. No OBS, no scenes, no overlays. The picture-in-picture, the audio
-mix, cuts and captions happen later in the editor, where the two clips
-auto-align by waveform.
+the desktop audio as two separate tracks, and the webcam picture. No OBS, no
+scenes, no overlays. The picture-in-picture, the audio mix, cuts and captions
+happen later in the editor. A clap at the start, seen in the webcam and heard
+in the screencast, aligns the two.
 
 ```
 record sample
 Recording into /home/max/Videos/Recordings/2026-10-21T11:56-sample
-Wait for the sound, then start. Press Enter to stop both recordings.
-Both recorders are running, go.
+Wait for the sound, clap once, then start. Enter stops both recordings.
+Both recorders are running: clap, then go.
 ```
 
 The sound (`RAWCAST_READY_SOUND`) plays once both files grow, a few seconds
-after the start: the cue to start talking. The microphone hears it too, a
-mark at the start of both recordings.
+after the start: the cue to clap once, hands in the picture, and start
+talking.
 
 ```
 ~/Videos/Recordings/2026-10-21T11:56-sample/
 ├── screen.mkv   full resolution, 60 fps, H.264, two opus tracks: microphone, desktop audio
-└── webcam.mkv   3840x2160, 30 fps, the camera's MJPEG (~390 MB/min), microphone as FLAC track
+└── webcam.mkv   3840x2160, 30 fps, the camera's MJPEG (~390 MB/min), no audio
 ```
 
 Three babashka scripts:
@@ -47,8 +47,8 @@ The desktop audio (what the speakers play: a video in the browser, a
 notification) is a second track of `screen.mkv`, not mixed into the
 microphone. A mix cannot be undone; separate tracks can be balanced, ducked or
 muted in the edit, a video that was too loud or a notification that went off
-is one fader away, and the editor keeps aligning the webcam by the clean
-microphone track. A second track in the same file shares the clock with the
+is one fader away, and the clap stays a clean spike on the microphone
+track. A second track in the same file shares the clock with the
 first; a separate file would need its own alignment.
 
 With speakers the microphone hears the desktop audio a few milliseconds late,
@@ -104,9 +104,9 @@ Environment variables, defaults in `lib/rawcast.clj`:
 | `RAWCAST_READY_SOUND` | `/usr/share/sounds/freedesktop/stereo/complete.oga` | `record` plays it once both recorders write: start talking. Empty for no sound |
 | `RAWCAST_RECORDINGS` | `~/Videos/Recordings` | somewhere in your home: the Flatpak has its own `/tmp` |
 
-Both scripts refuse to start when the microphone is not connected, rather
-than recording with whatever input is the default. `record` and
-`record-webcam` also refuse when the camera is missing or does not offer
+`record` and `record-screen` refuse to start when the microphone is not
+connected, rather than recording with whatever input is the default.
+`record` and `record-webcam` refuse when the camera is missing or does not offer
 `RAWCAST_CAMERA_SIZE`. That catches a USB 3 camera on a USB 2 link: a plug
 that did not seat right, a USB 2 cable or port. It still works there, but
 without its 4K modes. Unplug it, plug it in again, check `lsusb -t` for
@@ -153,8 +153,10 @@ mismatch"). Record with `RAWCAST_CAMERA_ENCODER=libx264` until then.
 
 ## In the editor
 
-Import both files, align by waveform (Kdenlive, DaVinci Resolve, Premiere
-all have it), mute the webcam track. The screencast's first audio track is
+Import both files and align them by the clap: the frame where the hands meet
+in webcam.mkv on the clap's spike in the screencast audio. webcam.mkv has no
+audio: a microphone track recorded with it drifted up to 1.5 s from the
+picture, differently in every recording. The screencast's first audio track is
 the voice, its second the desktop audio; all three editors can put each track
 of a clip on its own timeline track, where the desktop audio gets its own
 level or a cut.

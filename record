@@ -4,8 +4,8 @@
 ;; tracks) and the webcam at the same time into one folder per recording:
 ;;   <recordings>/<yyyy-MM-ddTHH:mm>-<name>/screen.mkv   (via record-screen)
 ;;   <recordings>/<yyyy-MM-ddTHH:mm>-<name>/webcam.mkv   (via record-webcam)
-;; Both carry the microphone, so the editor can align the two clips by
-;; waveform (mute the webcam track in the edit).
+;; Clap once after the ready sound: seen in webcam.mkv, heard in screen.mkv,
+;; it aligns the two (webcam.mkv has no audio).
 ;;
 ;; Usage: record [--mute] [name]
 ;;   record sample   -> ~/Videos/Recordings/2026-10-21T11:56-sample/
@@ -108,12 +108,11 @@
 
 (defn announce-ready!
   "Waits until both recorders write, then plays the ready sound and says so.
-  --mute mutes the speakers only after the sound, so that it is heard. The
-  microphone hears the sound too: a mark at the start of both recordings.
+  --mute mutes the speakers only after the sound, so that it is heard.
   Returns the function that restores the speakers."
   [outputs mute? stopping]
   (if (wait-until-writing! outputs stopping 60000)
-    (do (println "Both recorders are running, go.")
+    (do (println "Both recorders are running: clap, then go.")
         (play-ready-sound!)
         (if (and mute? (not @stopping))
           (let [restore! (mute-while-recording!)]
@@ -137,7 +136,7 @@
                           (Thread. ^Runnable #(reset! stopping true)))
       ready (future (announce-ready! (vals outputs) mute? stopping))]
   (println "Recording into" dir)
-  (println "Wait for the sound, then start. Press Enter to stop both recordings.")
+  (println "Wait for the sound, clap once, then start. Enter stops both recordings.")
   (read-line)
   (reset! stopping true)
   (doseq [[script proc] procs]

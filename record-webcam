@@ -1,10 +1,9 @@
 #!/usr/bin/env bb
 
 ;; Records the webcam into an mkv: the camera's MJPEG as it comes (or H.264,
-;; RAWCAST_CAMERA_ENCODER) plus the microphone as a FLAC track, so that the
-;; editor can align the clip with the screencast by waveform (mute it in the
-;; edit, the screencast carries the voice). Refuses to start without the microphone,
-;; without the camera or when the camera does not offer RAWCAST_CAMERA_SIZE.
+;; RAWCAST_CAMERA_ENCODER), picture only. The screencast carries the voice; a
+;; clap at the start, seen here and heard there, aligns the two. Refuses to
+;; start without the camera or when it does not offer RAWCAST_CAMERA_SIZE.
 ;;
 ;; Usage: record-webcam [output.mkv]
 ;;   default output: <recordings>/<yyyy-MM-ddTHH:mm>/webcam.mkv
@@ -21,20 +20,17 @@
 (defn command
   "setsid puts ffmpeg into its own session: a Ctrl-C in the terminal must not
   reach it, a second signal makes ffmpeg skip writing the mkv trailer.
-  -use_wallclock_as_timestamps puts the camera frames on the wall clock, the
-  clock of the pulse input. -ts mono2abs did not: the frames that arrived
-  while the microphone opened (~3 s at 4K) all got one timestamp."
+  No audio: a microphone track was out of sync with the picture by up to
+  1.5 s, differently in every recording (ffmpeg starts each input at zero on
+  its own; read-time stamps lag the capture)."
   [output]
   (concat
    ["setsid" rc/ffmpeg "-nostdin" "-hide_banner" "-loglevel" "error" "-nostats" "-y"
     "-f" "v4l2" "-input_format" "mjpeg" "-video_size" rc/camera-size
-    "-framerate" rc/camera-fps "-use_wallclock_as_timestamps" "1"
-    "-thread_queue_size" "1024"
-    "-i" rc/camera
-    "-f" "pulse" "-channels" "1" "-thread_queue_size" "1024" "-i" rc/mic]
+    "-framerate" rc/camera-fps "-thread_queue_size" "1024"
+    "-i" rc/camera]
    (rc/encoder)
-   ["-c:a" "flac"
-    output]))
+   [output]))
 
 (def recorder
   "Names for the messages of rc/watch! and rc/finish!. h264_nvenc fails at
@@ -59,7 +55,6 @@
   @proc)
 
 (let [output (or (first *command-line-args*) (rc/default-output "webcam.mkv"))]
-  (rc/require-mic! "record-webcam")
   (rc/require-camera! "record-webcam")
   (fs/create-dirs (fs/parent (fs/absolutize output)))
   (let [proc (apply p/process {:out :inherit :err :inherit :shutdown stop!}
